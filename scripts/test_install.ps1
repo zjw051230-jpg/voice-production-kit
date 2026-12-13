@@ -69,16 +69,28 @@ try {
 
   $shell = New-Object -ComObject WScript.Shell
   $shortcut = $shell.CreateShortcut($shortcutPath)
-  $expectedTarget = [IO.Path]::GetFullPath((Join-Path $workspaceRoot '.codex-dashboard\app\配音任务看板.exe'))
-  Assert-Equal $expectedTarget ([IO.Path]::GetFullPath($shortcut.TargetPath)) 'Dashboard shortcut target is invalid.'
+  $canonicalTarget = [IO.Path]::GetFullPath((Join-Path $workspaceRoot '.codex-dashboard\app\配音任务看板.exe'))
+  $asciiTarget = [IO.Path]::GetFullPath((Join-Path $workspaceRoot '.codex-dashboard\app\voice-dashboard.exe'))
+  $actualTarget = [IO.Path]::GetFullPath($shortcut.TargetPath)
+  if ($actualTarget -cne $canonicalTarget -and $actualTarget -cne $asciiTarget) {
+    throw "Dashboard shortcut target is invalid: $actualTarget"
+  }
+  Assert-Equal (Get-FileHash -LiteralPath $canonicalTarget -Algorithm SHA256).Hash (Get-FileHash -LiteralPath $actualTarget -Algorithm SHA256).Hash 'Dashboard shortcut target digest does not match bundled executable.'
 
   $invalidBundle = Join-Path $tempRoot 'missing-environment-package.zip'
   $invalidArgs = @(
     '-NoProfile','-ExecutionPolicy','Bypass','-File',$resolverPath,
     '-InstallRoot',$environmentRoot,'-LocalPackage',$invalidBundle,'-Offline'
   )
-  & powershell.exe @invalidArgs
-  if ($LASTEXITCODE -eq 0) { throw 'An invalid explicit environment bundle unexpectedly succeeded.' }
+  $prevPref = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & powershell.exe @invalidArgs 2>&1 | Out-Null
+    $invalidCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevPref
+  }
+  if ($invalidCode -eq 0) { throw 'An invalid explicit environment bundle unexpectedly succeeded.' }
 
   [ordered]@{
     status = 'OK'
@@ -86,7 +98,7 @@ try {
     update_only_preserved_project_sha256 = $projectDigest
     update_only_preserved_user_skill_sha256 = $userSkillDigest
     invalid_explicit_bundle_rejected = $true
-    shortcut_target = $expectedTarget
+    shortcut_target = $actualTarget
   } | ConvertTo-Json -Depth 4
 } finally {
   $env:PATH = $originalPath

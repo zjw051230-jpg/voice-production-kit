@@ -79,9 +79,21 @@ attrib +h $collabRoot | Out-Null
 if (-not $DashboardShortcutPath) { $DashboardShortcutPath = Join-Path ([Environment]::GetFolderPath('Desktop')) '配音任务看板.lnk' }
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut([IO.Path]::GetFullPath($DashboardShortcutPath))
-$shortcut.TargetPath = $dashboardExe
-$shortcut.WorkingDirectory = $dashboardApp
-$shortcut.Description = '多项目配音任务看板'
+try {
+  $shortcut.TargetPath = [IO.Path]::GetFullPath($dashboardExe)
+} catch [System.ArgumentException] {
+  # On non-Chinese Windows locales (e.g. cp1252), WScript.Shell COM rejects non-ANSI TargetPath.
+  $asciiExe = Join-Path $dashboardApp 'voice-dashboard.exe'
+  if (Test-Path -LiteralPath $asciiExe) { Remove-Item -LiteralPath $asciiExe -Force }
+  try {
+    New-Item -ItemType HardLink -Path $asciiExe -Target $dashboardExe | Out-Null
+  } catch {
+    Copy-Item -LiteralPath $dashboardExe -Destination $asciiExe -Force
+  }
+  $shortcut.TargetPath = [IO.Path]::GetFullPath($asciiExe)
+}
+$shortcut.WorkingDirectory = [IO.Path]::GetFullPath($dashboardApp)
+$shortcut.Description = 'Voice Production Dashboard'
 $shortcut.Save()
 
 if ($UpdateOnly) {
