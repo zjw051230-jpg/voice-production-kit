@@ -14,6 +14,9 @@ from pathlib import Path
 MANAGE_SCRIPT_DIR = Path(__file__).resolve().parents[2] / "manage-voice-production" / "scripts"
 sys.path.insert(0, str(MANAGE_SCRIPT_DIR))
 sys.dont_write_bytecode = True
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8")
 from workflow_state import atomic_write_json, mutate_document_json
 
 
