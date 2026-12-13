@@ -13,10 +13,17 @@ $executable = Join-Path $distRoot '配音任务看板.exe'
 
 try {
   if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { throw "Dashboard source is missing: $sourcePath" }
-  if (-not (Get-Command py -ErrorAction SilentlyContinue)) { throw 'The Windows Python launcher (py) is required.' }
+  $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $distRoot,$workRoot,$specRoot | Out-Null
-  & py -3 -m PyInstaller --noconfirm --clean --onefile --windowed --name '配音任务看板' `
-    --distpath $distRoot --workpath $workRoot --specpath $specRoot $sourcePath
+  if ($pythonCmd) {
+    & $pythonCmd.Source -m PyInstaller --noconfirm --clean --onefile --windowed --name '配音任务看板' `
+      --distpath $distRoot --workpath $workRoot --specpath $specRoot $sourcePath
+  } elseif (Get-Command py -ErrorAction SilentlyContinue) {
+    & py -3 -m PyInstaller --noconfirm --clean --onefile --windowed --name '配音任务看板' `
+      --distpath $distRoot --workpath $workRoot --specpath $specRoot $sourcePath
+  } else {
+    throw 'Python (python or py) is required.'
+  }
   if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE." }
   if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw 'PyInstaller did not create the dashboard executable.' }
   if ((Get-Item -LiteralPath $executable).Length -le 0) { throw 'The generated dashboard executable is empty.' }
