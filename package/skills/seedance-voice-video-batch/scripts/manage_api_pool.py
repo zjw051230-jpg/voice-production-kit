@@ -3,18 +3,20 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import shutil
 import sqlite3
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 ENVIRONMENT_HOSTS = {
-    "test": "chat-test.q1.com",
-    "production": "chat.q1.com",
+    "test": os.environ.get("VOICE_API_TEST_HOST", "api-test.seedance.example.com").strip(),
+    "production": os.environ.get("VOICE_API_PROD_HOST", "api.seedance.example.com").strip(),
 }
 ENVIRONMENT_LABELS = {"test": "test版", "production": "正式版"}
 BALANCE_MARKERS = (
@@ -58,21 +60,65 @@ def pool_paths(project: Path) -> dict[str, Path]:
     }
 
 
-def environment_from_url(url: str) -> str | None:
-    lowered = url.lower()
-    if ENVIRONMENT_HOSTS["test"] in lowered:
+def _is_loopback(host: str) -> bool:
+    lowered = host.lower().rstrip(".")
+    try:
+        return ipaddress.ip_address(lowered).is_loopback
+    except ValueError:
+        return lowered == "localhost"
+
+
+def environment_from_url(url: str, *, allow_loopback_fixture: bool = False) -> str | None:
+    try:
+        parsed = urllib.parse.urlsplit(url.strip())
+        hostname = parsed.hostname
+        _ = parsed.port
+    except (AttributeError, ValueError):
+        return None
+    if not hostname or parsed.username or parsed.password:
+        return None
+    for environment, expected in ENVIRONMENT_HOSTS.items():
+        if hostname.lower().rstrip(".") == expected.lower().rstrip(".") and parsed.port in {None, 443}:
+            return environment if parsed.scheme.lower() == "https" else None
+    if allow_loopback_fixture and parsed.scheme.lower() == "http" and _is_loopback(hostname):
         return "test"
-    if ENVIRONMENT_HOSTS["production"] in lowered:
-        return "production"
     return None
 
 
-def normalize_base_url(url: str, environment: str) -> str:
-    expected = ENVIRONMENT_HOSTS[environment]
-    match = re.fullmatch(r"https?://([^/]+)(?:/v1)?/?", url.strip(), re.IGNORECASE)
-    if not match or match.group(1).lower() != expected:
-        raise ValueError(f"线路与地址不匹配：{environment} / {url}")
-    return f"https://{expected}/v1"
+def normalize_base_url(
+    url: str,
+    environment: str,
+    *,
+    allow_loopback_fixture: bool = False,
+) -> str:
+    if environment not in ENVIRONMENT_HOSTS:
+        raise ValueError(f"未知 API 线路：{environment}")
+    try:
+        parsed = urllib.parse.urlsplit(url.strip())
+        hostname = parsed.hostname
+        port = parsed.port
+    except (AttributeError, ValueError):
+        raise ValueError("非法 API 地址") from None
+    if (
+        not hostname or parsed.username or parsed.password
+        or parsed.query or parsed.fragment or parsed.path not in {"", "/", "/v1", "/v1/"}
+    ):
+        raise ValueError("API 地址必须是服务根地址或 /v1")
+    scheme = parsed.scheme.lower()
+    loopback_fixture = allow_loopback_fixture and scheme == "http" and _is_loopback(hostname)
+    if loopback_fixture:
+        if port is None:
+            raise ValueError("Loopback fixture URL must include an explicit port")
+    elif (
+        scheme != "https"
+        or hostname.lower().rstrip(".") != ENVIRONMENT_HOSTS[environment].lower().rstrip(".")
+        or port not in {None, 443}
+    ):
+        raise ValueError(f"线路与地址不匹配：{environment}")
+    authority = parsed.netloc
+    if port == 443 and scheme == "https":
+        authority = hostname
+    return f"{scheme}://{authority}/v1"
 
 
 def safe_name(value: str) -> str:
@@ -80,9 +126,21 @@ def safe_name(value: str) -> str:
     return value[:40] or "provider"
 
 
-def sanitize_error(value: str) -> str:
-    value = re.sub(r"(?i)Bearer\s+[A-Za-z0-9._-]+", "Bearer <REDACTED>", value)
-    value = re.sub(r"sk-[A-Za-z0-9_-]{8,}", "<REDACTED>", value)
+def sanitize_error(value: str, secrets: tuple[str, ...] | list[str] = ()) -> str:
+    value = str(value)
+    for secret in secrets:
+        if secret:
+            value = value.replace(secret, "<REDACTED>")
+    value = re.sub(r"(?i)Bearer\s+[^\s,;\"']+", "Bearer <REDACTED>", value)
+    value = re.sub(r"(?i)sk-[A-Za-z0-9_-]{8,}", "<REDACTED>", value)
+    value = re.sub(
+        r"(?i)([?&](?:signature|token|api[_-]?key|access[_-]?token|x-amz-[^=&#\s\"']+)=)[^&#\s\"']+",
+        r"\1<REDACTED>", value,
+    )
+    value = re.sub(
+        r"(?i)(\b(?:api[_-]?key|access[_-]?token|token|signature|authorization)\b\s*[=:]\s*[\"']?)[^\s,;\"'}]+",
+        r"\1<REDACTED>", value,
+    )
     return value[:500]
 
 
@@ -554,8 +612,8 @@ def resume_after_balance(project: Path) -> dict[str, Any]:
 
 def choose_environment() -> str:
     print("请选择 Seedance API 线路：")
-    print("1. test版（https://chat-test.q1.com/v1）")
-    print("2. 正式版（https://chat.q1.com/v1）")
+    print(f"1. test版（https://{ENVIRONMENT_HOSTS['test']}/v1）")
+    print(f"2. 正式版（https://{ENVIRONMENT_HOSTS['production']}/v1）")
     choice = input("输入 1 或 2：").strip()
     if choice == "1":
         return "test"

@@ -1,9 +1,12 @@
 # Python and build outputs
 __pycache__/
+*.pyc
 *.py[cod]
+.pytest_cache/
 build/
 dist/
 *.spec
+.anti-codex-state/
 
 # Local runtime state and secrets
 .env

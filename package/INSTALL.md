@@ -1,15 +1,43 @@
-# v3.0 安装与更新
+# 安装与更新 · v3.1.0
 
-前置环境统一由 `env4BC` 安装和维护。本包只安装七个配音 skill、创建或补齐多项目工作区，并部署原生 `配音任务看板.exe`。
+## 依赖
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -WorkspaceRoot "D:\配音工作区" -ProjectName "项目名"
-```
+- Windows PowerShell and the Windows Python launcher (py).
+- **media-production-env**, which owns Python, FFmpeg, API configuration, and model routing.
+- Network access only when retrieving an official release or submitting real generation jobs.
 
-安装器检测 `%LOCALAPPDATA%\env4BC\install-state.json`；缺失时只警告。它不会读取或修改 CC Switch 用户数据库、provider、API Key 或环境程序。新项目使用 v3 的“声音本体 + 项目文件夹”结构；旧项目保留原四大目录和兼容映射，不自动迁移。
+## Fresh install
 
-更新只处理清单声明的工具文件。同名 skill 只有用户批准并使用 `-Force` 时才先备份后替换。更新由 Codex 自动从官方 Release 下载并校验所需内容；已有素材只建立新分类快捷方式和索引，不移动、不改名、不覆盖。项目素材、成品、交付、历史版本、日志、隐藏任务清单和 API 私有配置永不作为安装或更新目标，更新器会在本地检查这些受保护内容未发生变化。
+From the repository root:
 
-环境缺失时三级处理：已安装 env4BC、本机带 SHA-256 的可信包、官方 env4BC GitHub Release。三者都失败时必须停止并提示用户联系维护人员，禁止搜索或安装第三方来源。
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package\install.ps1 -WorkspaceRoot D:\配音工作区 -ProjectName 项目名
 
-安装器会把 BaaS 协作前端和本地回环代理放到工作区隐藏目录 `.voice-production-collab`。它们只同步任务元数据，不保存 API Key，也不替代本机 Seedance、ffmpeg 或原生看板。
+The installer checks the environment state at %LOCALAPPDATA%\media-production-env\install-state.json. It prefers an explicit package path, then a ready media-production-env state, then a ready legacy state. A missing or invalid explicit package stops the operation. If no state is ready, the resolver accepts a SHA-256-verified local package or the official environment release; it does not search third-party sources.
+
+The installer deploys the declared voice skills, creates a project only for a fresh install, copies the dashboard, and installs the optional static collaboration app and local agent. It does not install or modify environment tools, private provider data, or API credentials.
+
+New projects use the “声音本体 + 项目文件夹” layout. Existing projects keep their current layout; installation does not migrate project material. The workspace directory 声音本体\01_程序与工具\用户Skills is independent from official Codex Skills.
+
+## Update only
+
+To refresh declared tools without project creation or migration:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package\install.ps1 -WorkspaceRoot D:\配音工作区 -CodexHome $env:CODEX_HOME -UpdateOnly -Force
+
+UpdateOnly copies only manifest-declared official Skills and managed toolkit files. It does not create a project, change the project registry, initialize or migrate the workspace, or read or write user Skills. The updater snapshots project files and verifies their SHA-256 digests before and after the update.
+
+Force backs up an existing official skill before replacement. It is not required to preserve or rewrite a user-authored skill.
+
+## Environment compatibility
+
+The media-production-env state root is preferred. Existing installations using the previous state root or old installer parameter names remain supported for 90 days or until the next minor release, whichever comes first. New installs should use the media-production-env name and location.
+
+## Windows checks
+
+Run the offline install smoke test with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test_install.ps1
+
+Build the dashboard into the tracked program folder with the pinned requirements from scripts\dashboard-build-requirements.txt. To verify buildability without changing the bundled executable:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_dashboard.ps1 -Verify

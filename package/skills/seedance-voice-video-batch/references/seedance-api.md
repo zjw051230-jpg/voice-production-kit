@@ -1,13 +1,13 @@
-# q1 Seedance 2.0 API 操作规范
+# Seedance 2.0 API 操作规范
 
 ## 配置与鉴权
 
-使用 `manage_api_pool.py import` 先选择 test版或正式版，再从 CC Switch 数据库导入。多份配置整理在 `apis\api_pool\<线路>`，当前活动配置固定复制到项目 `apis\doubao_api_config.json`：
+使用 `manage_api_pool.py import` 先选择 test版或正式版（可通过环境变量 `VOICE_API_PROD_HOST` / `VOICE_API_TEST_HOST` 配置域名），再从 CC Switch 数据库导入。多份配置整理在 `apis\api_pool\<线路>`，当前活动配置固定复制到项目 `apis\doubao_api_config.json`：
 
 ```json
 {
   "api_key": "你的API_KEY",
-  "base_url": "https://chat.q1.com/v1",
+  "base_url": "https://api.seedance.example.com/v1",
   "model": "doubao-seedance-2.0"
 }
 ```
@@ -22,13 +22,13 @@ API池索引和 `.codex\04_API池与余额切换.md` 不得包含密钥。明确
 
 每次流水线运行都重新上传参考素材，不复用前一次运行的上传 URL。角色目录有 `reference.json` 时按其要求选择；没有时上传该角色目录内全部支持的本地音视频。无论音频素材如何，每个生成请求都必须引用一个本轮已上传的视频；API 的 `reference_video` 与 `reference_audio` 是单值字段，多份参考素材通过四个版本轮换使用，不能擅自改成数组。
 
-- 视频：`POST https://chat.q1.com/api/upload/video`，multipart 字段为 `file=<MP4/MOV>`、`convert=false`。
-- 音频：`POST https://chat.q1.com/api/upload/audio`，multipart 字段为 `file=<MP3/WAV>`、`convert=false`、`compress=false`。
+- 视频：`POST https://<api-host>/api/upload/video`，multipart 字段为 `file=<MP4/MOV>`、`convert=false`。
+- 音频：`POST https://<api-host>/api/upload/audio`，multipart 字段为 `file=<MP3/WAV>`、`convert=false`、`compress=false`。
 - 读取返回 JSON 中的 `filename`，并将其作为生成接口的参考素材 URL。
 
 ## 提交生成
 
-`POST https://chat.q1.com/v1/videos`，请求体：
+`POST https://<api-host>/v1/videos`，请求体：
 
 ```json
 {
@@ -49,10 +49,10 @@ API池索引和 `.codex\04_API池与余额切换.md` 不得包含密钥。明确
 
 ## 查询与下载
 
-- 状态：`GET https://chat.q1.com/v1/videos/{任务ID}`。
+- 状态：`GET https://<api-host>/v1/videos/{任务ID}`。
 - 状态值：`queued`、`in_progress`、`completed`、`failed`。
 - 每 10–15 秒查询一次；进度不变不代表失败，不得重复提交。
-- 下载：`GET https://chat.q1.com/v1/videos/{任务ID}/content`，携带鉴权并允许重定向，保存为 MP4。
+- 下载：`GET https://<api-host>/v1/videos/{任务ID}/content`，携带鉴权并允许重定向，保存为 MP4。
 
 ## 异常
 

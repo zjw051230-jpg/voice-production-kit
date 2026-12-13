@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Validate package and repository
+        run: python -B package/scripts/validate_package.py --package-root package --repo-root .
+      - name: Run portable test suites
+        run: >-
+          python -B -m unittest
+          tests/test_workflow_state.py
+          tests/test_voice_pipeline.py
+          tests/test_voice_handoff.py
+          tests/test_voice_agent.py
+          tests/test_v3_architecture.py
+          tests/test_release.py
+          -v
+      - name: Run offline pipeline self-test
+        run: python -B package/skills/seedance-voice-video-batch/scripts/run_pipeline.py --project-root . --self-test
+      - name: Check BaaS JavaScript
+        run: node --check package/baas-app/app.js
+      - name: Run BaaS JavaScript tests
+        run: node --test tests/test_voice_baas.js
+
+  windows-ci:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg when missing
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+      - name: Validate package and repository
+        run: python -B package/scripts/validate_package.py --package-root package --repo-root .
+      - name: Run portable test suites
+        run: >-
+          python -B -m unittest
+          tests/test_workflow_state.py
+          tests/test_voice_pipeline.py
+          tests/test_voice_handoff.py
+          tests/test_voice_agent.py
+          tests/test_v3_architecture.py
+          tests/test_release.py
+          -v
+      - name: Install pinned dashboard builder
+        run: python -m pip install -r scripts/dashboard-build-requirements.txt
+      - name: Verify dashboard build in temporary staging
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build_dashboard.ps1 -Verify
+      - name: Run isolated Windows installer smoke test
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_install.ps1

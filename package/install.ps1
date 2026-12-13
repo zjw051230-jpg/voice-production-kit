@@ -4,8 +4,8 @@
   [string]$ProjectRoot = '',
   [string]$CodexHome = '',
   [string]$DashboardShortcutPath = '',
-  [string]$Env4BCRoot = '',
-  [string]$Env4BCPackage = '',
+  [Alias('Env4BCRoot')][string]$MediaEnvRoot = '',
+  [Alias('Env4BCPackage')][string]$MediaEnvPackage = '',
   [switch]$Offline,
   [switch]$UpdateOnly,
   [switch]$Force
@@ -14,12 +14,16 @@
 $ErrorActionPreference = 'Stop'
 $packageRoot = $PSScriptRoot
 $manifest = Get-Content -LiteralPath (Join-Path $packageRoot 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-& (Join-Path $packageRoot 'scripts\Resolve-Env4BC.ps1') -InstallRoot $Env4BCRoot -LocalPackage $Env4BCPackage -Offline:$Offline
-if ($LASTEXITCODE -ne 0) { throw 'env4BC 环境资源钩子失败。' }
+$resolverArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $packageRoot 'scripts\Resolve-Env4BC.ps1'))
+if ($MediaEnvRoot) { $resolverArgs += @('-InstallRoot',$MediaEnvRoot) }
+if ($MediaEnvPackage) { $resolverArgs += @('-LocalPackage',$MediaEnvPackage) }
+if ($Offline) { $resolverArgs += '-Offline' }
+& powershell.exe @resolverArgs
+if ($LASTEXITCODE -ne 0) { throw 'media-production-env 检查或安装失败。' }
 if ([string]::IsNullOrWhiteSpace($CodexHome)) {
   $CodexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 }
-if (-not (Get-Command py -ErrorAction SilentlyContinue)) { throw 'env4BC 未能提供 Python，已停止，请联系维护人员处理。' }
+if (-not (Get-Command py -ErrorAction SilentlyContinue)) { throw 'media-production-env 未能提供 Python，已停止，请联系维护人员处理。' }
 
 $skillTarget = Join-Path $CodexHome 'skills'
 New-Item -ItemType Directory -Force -Path $skillTarget | Out-Null
@@ -34,11 +38,13 @@ foreach ($skill in $manifest.skills) {
   Copy-Item -LiteralPath $source -Destination $target -Recurse
 }
 
-# 用户 Skills 与官方 Skills 分离：更新只覆盖上面的官方清单，永不覆盖用户目录。
-$userSkillRoot = Join-Path $WorkspaceRoot '声音本体\01_程序与工具\用户Skills'
-foreach ($dir in @('全局','角色','分任务')) { New-Item -ItemType Directory -Force -Path (Join-Path $userSkillRoot $dir) | Out-Null }
-if (-not (Test-Path -LiteralPath (Join-Path $userSkillRoot 'README.md'))) {
-  @('# 用户 Skills\n\n此目录可放全局、角色和分任务 Skill。官方更新永不覆盖这里的内容。\n') | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $userSkillRoot 'README.md')
+# 用户 Skills 与官方 Skills 分离：首次安装可以建立分类目录；仅更新时不触碰此路径。
+if (-not $UpdateOnly) {
+  $userSkillRoot = Join-Path $WorkspaceRoot '声音本体\01_程序与工具\用户Skills'
+  foreach ($dir in @('全局','角色','分任务')) { New-Item -ItemType Directory -Force -Path (Join-Path $userSkillRoot $dir) | Out-Null }
+  if (-not (Test-Path -LiteralPath (Join-Path $userSkillRoot 'README.md'))) {
+    @('# 用户 Skills\n\n此目录可放全局、角色和分任务 Skill。官方更新永不覆盖这里的内容。\n') | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $userSkillRoot 'README.md')
+  }
 }
 
 if (-not $UpdateOnly) {
@@ -86,7 +92,7 @@ if ($UpdateOnly) {
 if ($LASTEXITCODE -ne 0) { throw "Installation validation failed: $LASTEXITCODE" }
 Write-Output "Install complete. Workspace: $WorkspaceRoot; project: $ProjectName"
 Write-Output "Dashboard program: $dashboardExe"
-Write-Output 'Environment owner: env4BC (not modified by this installer)'
+Write-Output 'Environment owner: media-production-env (not modified by this installer)'
 
 $toolStateRoot = Join-Path $WorkspaceRoot '.voice-production-toolkit'
 New-Item -ItemType Directory -Force -Path $toolStateRoot | Out-Null

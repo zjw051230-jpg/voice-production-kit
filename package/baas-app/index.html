@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="voice-agent-token" content="">
   <title>配音生产协作台</title>
   <link rel="stylesheet" href="./styles.css">
-  <script src="https://chat-test.q1.com/baas/glacier-baas-sdk.js"></script>
 </head>
 <body>
   <main class="shell">
@@ -25,8 +25,8 @@
       <div class="section-title"><h2>连接配置</h2><span id="connectionState" class="badge">未连接</span></div>
       <div class="grid three">
         <label>应用 Key<input id="appKey" type="text" autocomplete="off" placeholder="pk_..."></label>
-        <label>BaaS 地址<input id="baseUrl" type="url" value="https://chat-test.q1.com/baas"></label>
-        <label>本地代理地址<input id="agentUrl" type="url" value="http://127.0.0.1:8765"></label>
+        <label>BaaS 地址<input id="baseUrl" type="url" placeholder="https://your-baas.example.com/baas"></label>
+        <label>本地代理地址<input id="agentUrl" type="url" placeholder="自动使用当前代理地址"></label>
       </div>
       <p class="hint">应用 Key 可公开嵌入前端；API Key、CC Switch 数据库和 Seedance 配置不放在这里。</p>
     </section>
@@ -47,7 +47,7 @@
       <div id="notice" class="notice" role="status">正在初始化。</div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>项目</th><th>任务</th><th>角色 / 台词</th><th>状态</th><th>进度</th><th>更新时间</th><th></th></tr></thead>
+          <thead><tr><th>项目</th><th>阶段</th><th>质检</th><th>状态</th><th>进度</th><th>更新时间</th><th></th></tr></thead>
           <tbody id="taskRows"><tr><td colspan="7" class="empty">暂无任务</td></tr></tbody>
         </table>
       </div>

@@ -11,6 +11,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+from workflow_state import write_json as write_checkpoint_json
+
 CATEGORY_LAYOUT = {
     "01_输入资料": {
         "角色音色素材": "01_角色音色参考",
@@ -84,6 +87,10 @@ def create_layout(root: Path) -> None:
                     raise RuntimeError(
                         f"创建旧工具路径兼容映射失败：{legacy_name}：{completed.stderr.strip()}"
                     )
+            else:
+                link_path = root / legacy_name
+                if not link_path.exists() and not link_path.is_symlink():
+                    link_path.symlink_to(target, target_is_directory=True)
     management = root / "04_管理与记录" / "02_操作日志与索引"
     write_json(management / "目录兼容映射.json", mapping)
     ensure_text(
@@ -251,7 +258,7 @@ def create_chat_workflow(metadata: Path, root: Path) -> None:
             "feedback_required": definition["feedback"],
         }
     if not table_path.exists():
-        write_json(table_path, {
+        write_checkpoint_json(table_path, {
             "schema_version": 6,
             "project_root": str(root.resolve()),
             "workflow_owner": "理解文本与任务",
@@ -271,6 +278,9 @@ def create_chat_workflow(metadata: Path, root: Path) -> None:
             "chats": chats,
             "pending_retries": {},
             "handoff_history": [],
+            "approval_gates": {},
+            "incident_history": [],
+            "lease_epoch": 0,
             "updated_at": None,
         })
 
@@ -292,7 +302,7 @@ def create_project(workspace: Path, name: str, project_root: Path | None) -> Pat
     api_example = root / "apis" / "doubao_api_config.example.json"
     if not api_example.exists():
         write_json(api_example, {
-            "base_url": "https://chat.q1.com/v1",
+            "base_url": "https://api.seedance.example.com/v1",
             "api_key": "请在本机填写，不要提交或分享",
             "model": "doubao-seedance-2.0"
         })

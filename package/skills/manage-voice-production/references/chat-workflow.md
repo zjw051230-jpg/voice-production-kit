@@ -1,6 +1,25 @@
 # Codex 多Chat工作流
 
-## 固定Chat
+## v3.1 恢复与人工门禁
+
+### 付费提交前审批
+
+付费生成的 handoff 必须提供一个已批准的审批 gate。审批记录绑定项目根目录、输入修订、产物摘要和最大批量；改动输入或增加批量后，旧审批不能继续使用。先把待审摘要交给用户，用户明确同意后运行 approve-gate；拒绝时运行 reject-gate。审批状态写入项目工作流表，不存在用户决定时保持 pending。
+
+    py -3 scripts/manage_chat_workflow.py --project-root <项目> request-approval --gate-id gate-001 --stage 生成前复核 --summary <待审摘要> --input-revision <输入修订> --artifact-digest <产物摘要> --batch-limit 12
+    py -3 scripts/manage_chat_workflow.py --project-root <项目> approve-gate --gate-id gate-001 --reviewer user
+    py -3 scripts/manage_chat_workflow.py --project-root <项目> prepare-handoff --from-chat 理解文本与任务 --to-chat 生成 --task-id <task_ID> --summary <摘要> --require-approval gate-001 --input-revision <输入修订> --artifact-digest <产物摘要> --batch-limit 12
+
+请求审批本身不代表通过。付费生成时缺少 gate、gate 未批准、项目不匹配、审批版本变化或批量超限，均必须停止派发并重新等待用户决定。
+
+### 崩溃恢复与提交日志
+
+工作流状态用带 epoch 的原子检查点保存，操作系统锁会在进程结束时释放。提交日志位于项目 .codex/submit-intents.jsonl：提交前追加并持久化 intent，收到结果后再追加 outcome。若进程在两者之间退出，恢复流程会把该提交标记为需要核对，不能直接再次提交。
+
+    py -3 scripts/manage_chat_workflow.py --project-root <项目> replay-submit-journal
+    py -3 scripts/manage_chat_workflow.py --project-root <项目> reconcile-intent --intent-id <intent_id> --outcome <核对后的结果>
+
+先用远端任务记录核对请求是否已提交，再选择 submitted 或 not_submitted 结论。截断的日志末行会被隔离保存；有效前缀损坏则停止恢复并报告。提交日志不应包含 API Key 或原始凭据。
 
 流程包含：`理解文本与任务`、`提示词`、`生成`、`监控`、`拉回`、`记录`。当前入口Chat必须命名为 `理解文本与任务`。
 

@@ -1,35 +1,39 @@
-# 更新记录
+# Changelog
+
+## v3.1.0 — 2026-12-14
+
+- Split voice production into task validation, generation, audio QC, and trimming/output modules.
+- Added durable submit-intent journaling, atomic workflow checkpoints, stale-lock recovery, lease reclamation, failure escalation, and input-bound human approval gates.
+- Added the portable voice-handoff.v1 contract for QC-ranked audio delivery to video-production-kit.
+- Hardened the local companion agent with loopback-only binding, explicit CORS rules, and cross-platform workspace operations.
+- Aligned environment ownership and installer messaging on media-production-env; explicit package paths now fail closed.
+- Added Windows install smoke and staged PyInstaller build verification without replacing the tracked dashboard executable.
+- Added Ubuntu and Windows CI, full-repository leak validation, and release acceptance tests.
+- Removed four unreferenced historical PDF manuals and refreshed install, security, and workflow documentation.
+- Legacy environment state and installer parameter aliases remain supported for 90 days or until the next minor release, whichever comes first.
 
 ## v3.0
 
-- 首次安装记录固定官方 GitHub 源；以后 Codex 只需收到“更新配音工具”即可执行无损更新。
-- 更新只处理七个 skills、看板和隐藏更新入口，不读取或修改项目资源、成品、API、日志或 `.codex` 任务记录。
-- 增加 env4BC 三级环境钩子；可信来源均不可用时立即停止并提示联系维护人员。
+- Introduced the portable multi-project workspace and seven Codex skills.
+- Added the local voice dashboard and optional BaaS collaboration layer.
+- Separated environment management into the standalone media-production-env package.
+- Restricted toolkit updates to declared tools and protected project materials, local credentials, task records, and user Skills.
 
-## v2.2 - 环境工具拆分
+## v2.2 — environment separation
 
-- CC Switch、Seedance API 录入工具、精确模型路由及 Python/ffmpeg 环境管理迁移至独立 `env4BC`。
-- 配音包只保留配音 skills、多项目文件系统、生产流程和配音任务看板。
-- 安装器只检测 env4BC，不复制、覆盖或修改任何环境工具、用户数据库或密钥。
-- 安装和更新严格执行“缺什么改什么”，绝不触碰素材、成品、版本、日志、API 私有配置和隐藏任务记录。
+- Moved Python, FFmpeg, API configuration, and model-routing ownership into the standalone media-production-env package.
+- Kept the voice toolkit focused on voice workflows, project structure, and the dashboard.
+- Required trusted package hashes and a clear stop when no supported environment source is available.
+- Preserved a time-limited compatibility path for installations using the previous environment state root.
 
-## v2.1 - 开发中
+## v2.1
 
-- 建立 GitHub 版本管理和安全发布基线。
-- 增加强制六 Chat 分工门禁；入口不得单 Chat 代做下游阶段。
-- 强制主 Chat 在创建、登记和派发下属 Chat 时显式指定并校验模型与思考程度，禁止使用默认值。
-- 为六个 Chat 增加固定完全访问初始化消息和实际读写删除探测；不再接受仅靠JSON或命令行布尔值声明权限。
-- 增加单任务租约、主Chat反馈等待和5分钟忙碌重试合同；同一Chat禁止同时接收两项任务。
-- 将记录Chat固化为无反馈的单向终止阶段；记录与主Chat均明确禁止汇报和等待。
-- 监控与拉回分离：只有整批满足“成功数 + 失败数 = 总数”才允许交接和下载；拉回执行二次终态门禁。
-- 看板统一显示成功、失败、运行中、已下载和终态进度，支持部分失败批次交付已成功成品。
-- 将 `gpt-5.5 -> deepseek-v4-pro` 改为 CC Switch 内置本地代理的精确路由；不使用 Codex 模型目录、无条件 body 覆盖或外置代理，并支持不中断当前 Codex 对话的 SQLite 单事务配置。
-- 其余需求待逐项确认、实现和测试。
+- Added multi-Chat handoff leases, wait-for-feedback behavior, and timed retries.
+- Added a strict terminal-state gate before pullback and delivery.
+- Added explicit model and reasoning-effort validation for Chat handoffs.
+- Added full-access setup checks and made the record stage a one-way terminal step.
 
 ## v2.0
 
-- 建立可移植的多项目配音文件系统。
-- 集成 7 个 Codex Skills。
-- 提供 Seedance API 配置工具和多项目配音任务看板。
-- 打包 CC Switch，并提供仅映射 `5.5 -> dpskv4` 的安全脚本。
-- 提供快速操作说明和详细使用手册 PDF。
+- Established the multi-project voice-production workspace.
+- Added the initial voice-production skills, dashboard, quick guide, and detailed manual.

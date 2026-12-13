@@ -143,6 +143,31 @@ def files_exist(job: dict) -> bool:
     return bool(output and mp3 and Path(str(output)).is_file() and Path(str(mp3)).is_file())
 
 
+def job_qc(job: dict) -> tuple[str, int | float | None]:
+    """Return the effective QC verdict and score without exposing QC internals."""
+    trim = job.get("semantic_trim")
+    trim = trim if isinstance(trim, dict) else {}
+    output_qc = trim.get("output_qc")
+    source_qc = trim.get("source_qc")
+    qc = output_qc if isinstance(output_qc, dict) else source_qc if isinstance(source_qc, dict) else {}
+    verdicts = {str(job.get("qc_verdict") or "").strip().lower()}
+    for item in (output_qc, source_qc):
+        if isinstance(item, dict):
+            verdicts.add(str(item.get("verdict") or "").strip().lower())
+    if "fail" in verdicts:
+        verdict = "fail"
+    elif "warn" in verdicts:
+        verdict = "warn"
+    elif "pass" in verdicts:
+        verdict = "pass"
+    else:
+        verdict = "unknown"
+    score = qc.get("score") if isinstance(qc, dict) else None
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        score = None
+    return verdict or "unknown", score
+
+
 def job_summary(jobs: list[dict]) -> dict:
     total = len(jobs)
     statuses = [str(job.get("status", "new")).strip().lower() for job in jobs]
@@ -154,9 +179,19 @@ def job_summary(jobs: list[dict]) -> dict:
     generating = sum(status in REMOTE_RUNNING for status in statuses)
     missing_deliverables = sum(status == "downloaded" and not files_exist(job)
                                for status, job in zip(statuses, jobs))
+    qc_values = [job_qc(job) for job in jobs]
+    qc_failed = sum(verdict == "fail" for verdict, _score in qc_values)
+    qc_verdict = (
+        "fail" if any(verdict == "fail" for verdict, _score in qc_values)
+        else "warn" if any(verdict == "warn" for verdict, _score in qc_values)
+        else "pass" if any(verdict == "pass" for verdict, _score in qc_values)
+        else "unknown"
+    )
+    qc_scores = [score for _verdict, score in qc_values if score is not None]
+    qc_score = round(sum(qc_scores) / len(qc_scores), 1) if qc_scores else None
     running = total - success - failed
     terminal = total > 0 and success + failed == total
-    deliverables_ready = terminal and success > 0 and downloaded == success
+    deliverables_ready = terminal and success > 0 and downloaded == success and qc_failed == 0
     return {
         "total": total, "success": success, "failed": failed, "running": running,
         "downloaded": downloaded, "terminal_count": success + failed,
@@ -165,6 +200,7 @@ def job_summary(jobs: list[dict]) -> dict:
         "submitted": submitted, "generating": generating,
         "nonterminal": running, "missing_deliverables": missing_deliverables,
         "local_failures": sum(status in PULLBACK_FAILED for status in statuses) + missing_deliverables,
+        "qc_verdict": qc_verdict, "qc_score": qc_score, "qc_failed": qc_failed,
         "statuses": set(statuses),
     }
 
@@ -187,6 +223,8 @@ def derive_status(task: dict, jobs: list[dict], material: str) -> tuple[str, dic
     if summary["terminal"]:
         if summary["pullback_failed"]:
             return "拉回失败", summary
+        if summary["qc_failed"]:
+            return "已结束（含失败）", summary
         if summary["missing_deliverables"]:
             return "成品缺失", summary
         if summary["success"] == 0:
@@ -271,6 +309,7 @@ def scan_workspace(workspace: Path) -> list[dict]:
                     "terminal": summary["terminal"],
                     "complete": summary["deliverables_ready"], "source": str(source),
                     "source_name": source.name, "updated_at": latest_update(source, jobs),
+                    "qc_verdict": summary["qc_verdict"], "qc_score": summary["qc_score"],
                 })
     return sorted(rows, key=lambda item: (item["project"], item["task_id"]))
 
@@ -282,13 +321,20 @@ def resolve_completed(workspace: Path, key: str) -> tuple[dict, list[Path]]:
     project_name, task_id = key.split("::", 1)
     projects = dict(load_projects(workspace))
     root = projects[project_name]
+    project_root = Path(root).resolve()
     jobs = collect_jobs(find_named(root, "已生成视频", "02_生产成品/01_生成视频")).get(task_id, [])
     files = []
     for job in jobs:
-        if str(job.get("status") or "").lower() != "downloaded" or not files_exist(job):
+        verdict, _score = job_qc(job)
+        if (str(job.get("status") or "").lower() != "downloaded"
+                or verdict == "fail" or not files_exist(job)):
             continue
         for field in ("output", "mp3"):
             path = Path(str(job.get(field) or "")).resolve()
+            try:
+                path.relative_to(project_root)
+            except ValueError as error:
+                raise ValueError("拒绝访问项目目录之外的成品文件") from error
             if path.suffix.lower() in MEDIA_SUFFIXES and path.is_file() and path not in files:
                 files.append(path)
     if not files:

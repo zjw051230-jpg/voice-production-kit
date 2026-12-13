@@ -12,8 +12,8 @@ import tkinter as tk
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = Path(r"D:\配音工具总结\安装包\v2.1")
-TEST_ROOT = Path(r"D:\配音工具总结\test\v2.1")
+PACKAGE = REPO_ROOT / "package"
+TEST_ROOT = Path(tempfile.gettempdir()) / "voice-production-kit-v2-tests"
 API_SCRIPTS = PACKAGE / "skills" / "seedance-voice-video-batch" / "scripts"
 PROJECT_SCRIPTS = PACKAGE / "skills" / "manage-voice-production" / "scripts"
 DASHBOARD_SCRIPTS = PACKAGE / "skills" / "voice-production-dashboard" / "scripts"
@@ -22,6 +22,7 @@ sys.path[:0] = [str(API_SCRIPTS), str(PROJECT_SCRIPTS), str(DASHBOARD_SCRIPTS)]
 from api_config_gui import ApiConfigApp, load_environment_keys
 from create_voice_project import create_project
 from manage_api_pool import (
+    ENVIRONMENT_HOSTS,
     import_pool,
     pool_paths,
     read_json,
@@ -83,7 +84,7 @@ def test_api_gui_and_failover(root: Path) -> dict:
     app.reload_keys()
     app.key_value.set(key_c)
     app.add_key()
-    assert read_json(project / "apis" / "doubao_api_config.json")["base_url"] == "https://chat.q1.com/v1"
+    assert read_json(project / "apis" / "doubao_api_config.json")["base_url"] == f"https://{ENVIRONMENT_HOSTS['production']}/v1"
 
     window.geometry("700x620+30000+30000")
     window.deiconify()
@@ -226,10 +227,10 @@ def test_ccswitch_api_import(root: Path) -> dict:
         connection.execute("CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT, settings_config TEXT, app_type TEXT, is_current INTEGER, sort_index INTEGER)")
         connection.execute("CREATE TABLE provider_endpoints (provider_id TEXT, app_type TEXT, url TEXT)")
         rows = [
-            ("t1", "Test Current", "fixture-import-test-0001", 1, 1, "https://chat-test.q1.com/v1"),
-            ("t2", "Test Backup", "fixture-import-test-0002", 0, 2, "https://chat-test.q1.com/v1"),
-            ("td", "Test Duplicate", "fixture-import-test-0002", 0, 3, "https://chat-test.q1.com/v1"),
-            ("p1", "Production", "fixture-import-prod-0001", 0, 4, "https://chat.q1.com/v1"),
+            ("t1", "Test Current", "fixture-import-test-0001", 1, 1, f"https://{ENVIRONMENT_HOSTS['test']}/v1"),
+            ("t2", "Test Backup", "fixture-import-test-0002", 0, 2, f"https://{ENVIRONMENT_HOSTS['test']}/v1"),
+            ("td", "Test Duplicate", "fixture-import-test-0002", 0, 3, f"https://{ENVIRONMENT_HOSTS['test']}/v1"),
+            ("p1", "Production", "fixture-import-prod-0001", 0, 4, f"https://{ENVIRONMENT_HOSTS['production']}/v1"),
         ]
         for provider_id, name, key, current, order, url in rows:
             settings = json.dumps({"auth": {"OPENAI_API_KEY": key}})
@@ -239,10 +240,10 @@ def test_ccswitch_api_import(root: Path) -> dict:
     project = create_project(root / "import-workspace", "导入测试项目", None)
     test_result = import_pool(project, db, "test")
     assert test_result["config_count"] == 2 and test_result["active_provider"] == "Test Current"
-    assert read_json(project / "apis" / "doubao_api_config.json")["base_url"] == "https://chat-test.q1.com/v1"
+    assert read_json(project / "apis" / "doubao_api_config.json")["base_url"] == f"https://{ENVIRONMENT_HOSTS['test']}/v1"
     production_result = import_pool(project, db, "production")
     assert production_result["config_count"] == 1
-    assert read_json(project / "apis" / "doubao_api_config.json")["base_url"] == "https://chat.q1.com/v1"
+    assert read_json(project / "apis" / "doubao_api_config.json")["base_url"] == f"https://{ENVIRONMENT_HOSTS['production']}/v1"
     return {"ccswitch_api_import": "OK", "test_deduplicated_count": 2, "production_count": 1}
 
 
@@ -492,7 +493,9 @@ def test_terminal_and_dashboard(root: Path) -> dict:
     }
     summary = terminal_summary(partial)
     assert summary == {"total": 4, "success": 2, "failed": 1, "running": 1,
-                       "downloaded": 0, "terminal": False}
+                       "downloaded": 0, "postprocess_failed": 0, "qc_failed": 0,
+                       "missing_mp3": 2, "approved_for_delivery": 0, "terminal": False,
+                       "qc_pass": 0, "qc_warn": 0, "qc_fail": 0}
     try:
         require_terminal_for_pullback(partial)
     except RuntimeError as error:
@@ -648,17 +651,17 @@ def test_documents() -> dict:
         "manual": PACKAGE / "详细使用手册.md",
         "announcement": PACKAGE / "v2.1更新公告.md",
         "first_install": PACKAGE / "首次安装说明.md",
-        "quick": Path(r"D:\配音工具总结\文档\v2.1\配音工作流使用说明.md"),
-        "published_manual": Path(r"D:\配音工具总结\文档\v2.1\配音工具详细使用手册.md"),
-        "published_announcement": Path(r"D:\配音工具总结\文档\v2.1\v2.1更新公告.md"),
-        "published_first_install": Path(r"D:\配音工具总结\文档\v2.1\首次安装说明.md"),
+        "quick": REPO_ROOT / "docs" / "配音工作流使用说明.md",
+        "published_manual": REPO_ROOT / "docs" / "配音工具详细使用手册.md",
+        "published_announcement": REPO_ROOT / "docs" / "v2.1更新公告.md",
+        "published_first_install": REPO_ROOT / "docs" / "首次安装说明.md",
     }
     for path in docs.values():
         assert path.is_file() and path.stat().st_size > 300
         text = path.read_text(encoding="utf-8-sig")
         assert "v2.1" in text and "v1.0.9" not in text
     combined = "\n".join(path.read_text(encoding="utf-8-sig") for path in docs.values())
-    for required in ("创建项目", "Seedance API配置工具", "立即写", "余额不足", "5.5", "deepseek-v4-pro", "D:\\codex-board"):
+    for required in ("创建项目", "Seedance API配置工具", "立即写", "余额不足", "5.5", "deepseek-v4-pro", "codex-board"):
         assert required in combined, f"documentation missing: {required}"
     assert docs["manual"].read_bytes() == docs["published_manual"].read_bytes()
     assert docs["announcement"].read_bytes() == docs["published_announcement"].read_bytes()

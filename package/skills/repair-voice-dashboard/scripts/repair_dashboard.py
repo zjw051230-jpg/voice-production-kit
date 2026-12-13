@@ -11,6 +11,11 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+MANAGE_SCRIPT_DIR = Path(__file__).resolve().parents[2] / "manage-voice-production" / "scripts"
+sys.path.insert(0, str(MANAGE_SCRIPT_DIR))
+sys.dont_write_bytecode = True
+from workflow_state import atomic_write_json, mutate_document_json
+
 
 def stamp() -> str:
     return datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -27,11 +32,7 @@ def backup(path: Path) -> Path:
 
 
 def write_json(path: Path, data: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    json.loads(temp.read_text(encoding="utf-8"))
-    os.replace(temp, path)
+    atomic_write_json(path, data)
 
 
 def replace_values(value, old: str, new: str):
@@ -224,7 +225,18 @@ def main() -> int:
                 if replaced != data:
                     if args.repair:
                         backup(path)
-                        write_json(path, replaced)
+
+                        def action(current):
+                            updated = replace_values(current, args.old_prefix, args.new_prefix)
+                            changed = updated != current
+                            if isinstance(current, dict) and isinstance(updated, dict):
+                                current.clear()
+                                current.update(updated)
+                            elif isinstance(current, list) and isinstance(updated, list):
+                                current[:] = updated
+                            return changed
+
+                        mutate_document_json(path, action)
                         actions.append(f"已修复路径：{path}")
                     else:
                         findings.append(f"包含待替换旧路径：{path}")

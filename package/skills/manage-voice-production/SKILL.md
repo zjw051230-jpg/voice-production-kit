@@ -1,11 +1,11 @@
 ---
 name: manage-voice-production
-description: Create, register, inspect, and maintain portable multi-project Chinese voice-production workspaces with mandatory six-Chat delegation, a human-readable hierarchy, and legacy tool-path compatibility. Use when setting up a new voice project, choosing a project root, installing this workflow, checking directory layout, or coordinating prompt generation, Seedance generation, MP3 extraction, repair, logging, and resumable state across projects. The entry Chat must bootstrap and delegate to five separate downstream Chats before production begins.
+description: Create, register, inspect, and maintain portable multi-project Chinese voice-production workspaces with mandatory six-Chat delegation, crash-resumable state, human approval gates, a human-readable hierarchy, and legacy tool-path compatibility. Use when setting up a new voice project, choosing a project root, installing this workflow, checking directory layout, or coordinating prompt generation, Seedance generation, MP3 extraction, repair, logging, and resumable state across projects. The entry Chat must bootstrap and delegate to five separate downstream Chats before production begins.
 ---
 
 # 配音项目管理
 
-## v3 架构硬规则
+## v3.1 架构硬规则
 
 新建工作区只允许两个业务顶层目录：`声音本体` 和 `项目文件夹`。
 
@@ -17,6 +17,14 @@ description: Create, register, inspect, and maintain portable multi-project Chin
 - 无法唯一确认工作区、项目或任务时必须询问用户，禁止按文件名、最近修改时间或历史对话猜测。
 
 旧项目仍可使用原四大目录和旧路径兼容映射。除用户明确授权外，不迁移、复制、删除、覆盖或重命名旧项目资料。
+
+## 崩溃恢复与人工审批
+
+- 工作流检查点以原子写入和递增 epoch 保存；锁由操作系统持有，进程异常退出后可自动释放。过期租约必须运行 reclaim-lease 并核对当前 lease ID 与 epoch。
+- 每次付费提交先写入 .codex/submit-intents.jsonl，请求结束后再记录结果。重启时先运行 replay-submit-journal；存在未决 intent 时先核对远端状态并运行 reconcile-intent，不得盲目重提。
+- 付费生成交接必须带已批准的 gate ID。先运行 request-approval 描述阶段、摘要、输入修订、产物摘要和批量上限；用户明确决定后由入口运行 approve-gate 或 reject-gate。
+- prepare-handoff --require-approval <gate-id> 会复核项目、输入修订、产物摘要和批量上限。审批版本变化或超出批准数量时门禁失效，必须重新呈报。
+- 人工门禁属于工作流状态，不由桌面看板代替。没有用户决定时保持待审批，不继续付费提交。
 
 ## 处理工具更新请求
 
